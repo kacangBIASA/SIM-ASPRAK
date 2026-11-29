@@ -54,6 +54,7 @@ Route::middleware('auth:sanctum')->group(function () {
         // US06 / UC06 Menetapkan asisten praktikum
         Route::get('/kelas-praktikum/{kelas}', [KelasPraktikumController::class, 'show']);
         Route::post('/kelas-praktikum/{kelas}/asisten', [KelasPraktikumController::class, 'tetapkanAsisten']);
+        Route::delete('/kelas-praktikum/{kelas}/asisten/{asisten}', [KelasPraktikumController::class, 'hapusAsisten'])->whereNumber('asisten');
         Route::get('/asisten', [KelasPraktikumController::class, 'cariAsisten']);
 
         // US07 Memilih praktikum yang diampu dan melihat daftar asistennya

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\KelasPraktikum;
 use App\Models\Pengguna;
+use App\Models\Presensi;
 use App\Models\Periode;
 use App\Models\PeriodeBap;
 use App\Models\Praktikum;
@@ -187,7 +188,7 @@ class KelasPraktikumTest extends TestCase
         $asisten = Pengguna::factory()->asisten()->create();
         $this->masukSebagai($kelas->dosen);
 
-        $this->postJson("/api/kelas-praktikum/{$kelas->id_kelas}/asisten", ['id_asisten' => $asisten->id_pengguna])
+        $this->postJson("/api/kelas-praktikum/{$kelas->id_kelas}/asisten", ['id_asisten' => [$asisten->id_pengguna]])
             ->assertCreated()
             ->assertJsonPath('message', "{$asisten->nama} berhasil ditetapkan sebagai asisten kelas IS-05-01.");
 
@@ -205,13 +206,13 @@ class KelasPraktikumTest extends TestCase
         $this->tugaskan($asisten, $kelas1);
         $this->masukSebagai($kelas2->dosen);
 
-        $this->postJson("/api/kelas-praktikum/{$kelas2->id_kelas}/asisten", ['id_asisten' => $asisten->id_pengguna])
+        $this->postJson("/api/kelas-praktikum/{$kelas2->id_kelas}/asisten", ['id_asisten' => [$asisten->id_pengguna]])
             ->assertStatus(422)
             ->assertJsonPath('errors.id_asisten.0', "{$asisten->nama} sudah ditugaskan pada kelas lain (IS-05-01) dalam mata kuliah ini.");
 
         $kelasLain = $this->buatKelas(kodeMk: 'SI3107');
         $this->masukSebagai($kelasLain->dosen);
-        $this->postJson("/api/kelas-praktikum/{$kelasLain->id_kelas}/asisten", ['id_asisten' => $asisten->id_pengguna])->assertCreated();
+        $this->postJson("/api/kelas-praktikum/{$kelasLain->id_kelas}/asisten", ['id_asisten' => [$asisten->id_pengguna]])->assertCreated();
     }
 
     public function test_mahasiswa_ditetapkan_dosen_otomatis_menjadi_asisten(): void
@@ -223,7 +224,7 @@ class KelasPraktikumTest extends TestCase
 
         $this->masukSebagai($kelas->dosen);
         $this->getJson('/api/asisten?cari=calon')->assertOk()->assertJsonPath('data.0.nama', 'Calon Asisten');
-        $this->postJson("/api/kelas-praktikum/{$kelas->id_kelas}/asisten", ['id_asisten' => $mhs->id_pengguna])->assertCreated();
+        $this->postJson("/api/kelas-praktikum/{$kelas->id_kelas}/asisten", ['id_asisten' => [$mhs->id_pengguna]])->assertCreated();
 
         $this->assertSame(Pengguna::PERAN_ASISTEN, $mhs->fresh()->peran);
         $this->masukSebagai($mhs->fresh());
@@ -254,13 +255,100 @@ class KelasPraktikumTest extends TestCase
         $this->assertEqualsCanonicalizing(['Sistem Informasi', 'Informatika'], $si->praktikum->kelas()->pluck('prodi')->all());
     }
 
+    public function test_beberapa_asisten_ditetapkan_sekaligus(): void
+    {
+        $kelas = $this->buatKelas();
+        $a = Pengguna::factory()->mahasiswa()->create();
+        $b = Pengguna::factory()->mahasiswa()->create();
+        $this->masukSebagai($kelas->dosen);
+
+        $this->postJson("/api/kelas-praktikum/{$kelas->id_kelas}/asisten", ['id_asisten' => [$a->id_pengguna, $b->id_pengguna]])
+            ->assertCreated()
+            ->assertJsonPath('message', '2 asisten berhasil ditetapkan pada kelas IS-05-01.');
+
+        $this->getJson("/api/kelas-praktikum/{$kelas->id_kelas}")->assertJsonCount(2, 'data.asisten');
+        $this->assertSame(Pengguna::PERAN_ASISTEN, $a->fresh()->peran);
+        $this->assertSame(Pengguna::PERAN_ASISTEN, $b->fresh()->peran);
+    }
+
+    public function test_satu_yang_bermasalah_membatalkan_seluruh_penetapan(): void
+    {
+        $kelas1 = $this->buatKelas(kodeKelas: 'IS-05-01');
+        $kelas2 = $this->buatKelas(kodeKelas: 'IS-05-02');
+        $sudah = Pengguna::factory()->asisten()->create();
+        $baru = Pengguna::factory()->mahasiswa()->create();
+        $this->tugaskan($sudah, $kelas1);
+        $this->masukSebagai($kelas2->dosen);
+
+        $this->postJson("/api/kelas-praktikum/{$kelas2->id_kelas}/asisten", ['id_asisten' => [$baru->id_pengguna, $sudah->id_pengguna]])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.id_asisten.0', "{$sudah->nama} sudah ditugaskan pada kelas lain (IS-05-01) dalam mata kuliah ini.");
+
+        $this->getJson("/api/kelas-praktikum/{$kelas2->id_kelas}")->assertJsonCount(0, 'data.asisten');
+        $this->assertSame(Pengguna::PERAN_MAHASISWA, $baru->fresh()->peran);
+    }
+
+    public function test_penetapan_tanpa_pilihan_atau_dengan_id_kembar_ditolak(): void
+    {
+        $kelas = $this->buatKelas();
+        $a = Pengguna::factory()->mahasiswa()->create();
+        $this->masukSebagai($kelas->dosen);
+
+        $this->postJson("/api/kelas-praktikum/{$kelas->id_kelas}/asisten", ['id_asisten' => []])
+            ->assertStatus(422)->assertJsonPath('errors.id_asisten.0', 'Pilih asisten terlebih dahulu.');
+        $this->postJson("/api/kelas-praktikum/{$kelas->id_kelas}/asisten", ['id_asisten' => [$a->id_pengguna, $a->id_pengguna]])
+            ->assertStatus(422)->assertJsonValidationErrors('id_asisten.0');
+    }
+
+    public function test_penugasan_asisten_dapat_dihapus_dan_peran_kembali_menjadi_mahasiswa(): void
+    {
+        $kelas = $this->buatKelas();
+        $a = Pengguna::factory()->mahasiswa()->create();
+        $this->masukSebagai($kelas->dosen);
+        $this->postJson("/api/kelas-praktikum/{$kelas->id_kelas}/asisten", ['id_asisten' => [$a->id_pengguna]])->assertCreated();
+        $this->assertSame(Pengguna::PERAN_ASISTEN, $a->fresh()->peran);
+
+        $this->deleteJson("/api/kelas-praktikum/{$kelas->id_kelas}/asisten/{$a->id_pengguna}")
+            ->assertOk()->assertJsonPath('message', "{$a->nama} dihapus dari kelas IS-05-01.");
+
+        $this->getJson("/api/kelas-praktikum/{$kelas->id_kelas}")->assertJsonCount(0, 'data.asisten');
+        $this->assertSame(Pengguna::PERAN_MAHASISWA, $a->fresh()->peran);
+    }
+
+    public function test_asisten_yang_sudah_punya_presensi_tidak_dapat_dihapus(): void
+    {
+        $kelas = $this->buatKelas();
+        $a = Pengguna::factory()->asisten()->create();
+        $this->tugaskan($a, $kelas);
+        Presensi::create(['id_asisten' => $a->id_pengguna, 'id_kelas' => $kelas->id_kelas, 'tanggal' => now()->toDateString(), 'kegiatan' => 'Modul', 'jam_masuk' => '08:00:00', 'jam_keluar' => '10:00:00', 'foto_kegiatan' => 'x.jpg']);
+        $this->masukSebagai($kelas->dosen);
+
+        $this->deleteJson("/api/kelas-praktikum/{$kelas->id_kelas}/asisten/{$a->id_pengguna}")
+            ->assertStatus(422)
+            ->assertJsonPath('errors.id_asisten.0', "{$a->nama} sudah memiliki presensi, BAP, atau penilaian pada kelas ini sehingga tidak dapat dihapus.");
+
+        $this->getJson("/api/kelas-praktikum/{$kelas->id_kelas}")->assertJsonCount(1, 'data.asisten');
+    }
+
+    public function test_hapus_asisten_yang_tidak_ada_pada_kelas_atau_milik_dosen_lain_ditolak(): void
+    {
+        $kelas = $this->buatKelas();
+        $luar = Pengguna::factory()->asisten()->create();
+        $this->masukSebagai($kelas->dosen);
+        $this->deleteJson("/api/kelas-praktikum/{$kelas->id_kelas}/asisten/{$luar->id_pengguna}")->assertStatus(404);
+
+        $this->tugaskan($luar, $kelas);
+        $this->masukSebagai(Pengguna::factory()->dosen()->create());
+        $this->deleteJson("/api/kelas-praktikum/{$kelas->id_kelas}/asisten/{$luar->id_pengguna}")->assertStatus(403);
+    }
+
     public function test_hanya_asisten_yang_dapat_ditetapkan(): void
     {
         $kelas = $this->buatKelas();
         $this->masukSebagai($kelas->dosen);
 
-        $this->postJson("/api/kelas-praktikum/{$kelas->id_kelas}/asisten", ['id_asisten' => Pengguna::factory()->dosen()->create()->id_pengguna])
-            ->assertStatus(422)->assertJsonValidationErrors('id_asisten');
+        $this->postJson("/api/kelas-praktikum/{$kelas->id_kelas}/asisten", ['id_asisten' => [Pengguna::factory()->dosen()->create()->id_pengguna]])
+            ->assertStatus(422)->assertJsonValidationErrors('id_asisten.0');
     }
 
     public function test_kelas_dosen_lain_tidak_dapat_dikelola(): void
@@ -269,7 +357,7 @@ class KelasPraktikumTest extends TestCase
         $this->masukSebagai(Pengguna::factory()->dosen()->create());
 
         $this->getJson("/api/kelas-praktikum/{$kelas->id_kelas}")->assertStatus(403);
-        $this->postJson("/api/kelas-praktikum/{$kelas->id_kelas}/asisten", ['id_asisten' => Pengguna::factory()->asisten()->create()->id_pengguna])
+        $this->postJson("/api/kelas-praktikum/{$kelas->id_kelas}/asisten", ['id_asisten' => [Pengguna::factory()->asisten()->create()->id_pengguna]])
             ->assertStatus(403);
     }
 

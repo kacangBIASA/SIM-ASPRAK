@@ -7,6 +7,7 @@ import ThUrut from '../components/ThUrut';
 import Halaman from '../components/Halaman';
 import KotakCari from '../components/KotakCari';
 import Pesan from '../components/Pesan';
+import Dialog from '../components/Dialog';
 import { BarisSkel, Skel } from '../components/Skeleton';
 
 const KOSONG = { kode_praktikum: '', kode_kelas: '', nama_praktikum: '', prodi: '' };
@@ -163,14 +164,16 @@ function KelolaAsisten({ idKelas, onKembali }) {
   const kelas = data?.data;
   const [cariBaru, setCariBaru] = useState('');
   const [hasil, setHasil] = useState([]);
-  const [dipilih, setDipilih] = useState(null);
+  const [dipilih, setDipilih] = useState([]);
+  const ada = (id) => dipilih.some((d) => d.id_pengguna === id);
+  const tukar = (a) => setDipilih((d) => (ada(a.id_pengguna) ? d.filter((x) => x.id_pengguna !== a.id_pengguna) : [...d, a]));
   const [pesan, setPesan] = useState(TANPA_PESAN);
   const [proses, setProses] = useState(false);
+  const [akanHapus, setAkanHapus] = useState(null);
   const kata = useTunda(cariBaru.trim());
 
   // Pencarian mahasiswa langsung saat mengetik (wireframe: kolom cari + tabel Pilih).
   useEffect(() => {
-    setDipilih(null);
     if (!kata) { setHasil([]); return undefined; }
     let batal = false;
     api.get(`/asisten?cari=${encodeURIComponent(kata)}`)
@@ -180,19 +183,31 @@ function KelolaAsisten({ idKelas, onKembali }) {
   }, [kata]);
 
   async function simpan() {
-    if (!dipilih) { setPesan({ jenis: 'error', teks: 'Pilih asisten terlebih dahulu.' }); return; }
+    if (dipilih.length === 0) { setPesan({ jenis: 'error', teks: 'Pilih asisten terlebih dahulu.' }); return; }
     setProses(true);
     try {
-      const r = await api.post(`/kelas-praktikum/${idKelas}/asisten`, { id_asisten: dipilih });
+      const r = await api.post(`/kelas-praktikum/${idKelas}/asisten`, { id_asisten: dipilih.map((d) => d.id_pengguna) });
       setPesan({ jenis: 'sukses', teks: r.message });
-      setDipilih(null);
+      setDipilih([]);
       setHasil([]);
       setCariBaru('');
       muat();
     } catch (err) {
-      setPesan({ jenis: 'error', teks: err.errors?.id_asisten?.[0] ?? err.message });
+      setPesan({ jenis: 'error', teks: Object.values(err.errors ?? {}).flat().join(' ') || err.message });
     } finally {
       setProses(false);
+    }
+  }
+
+  async function hapus() {
+    const a = akanHapus;
+    setAkanHapus(null);
+    try {
+      const r = await api.hapus(`/kelas-praktikum/${idKelas}/asisten/${a.id_pengguna}`);
+      setPesan({ jenis: 'sukses', teks: r.message });
+      muat();
+    } catch (err) {
+      setPesan({ jenis: 'error', teks: Object.values(err.errors ?? {}).flat().join(' ') || err.message });
     }
   }
 
@@ -220,11 +235,12 @@ function KelolaAsisten({ idKelas, onKembali }) {
           ) : (
           <div className="tabel-bungkus">
             <table className="tabel">
-              <thead><tr><th>No</th><ThUrut k="nim" {...urut}>NIM</ThUrut><ThUrut k="nama" {...urut}>Nama Asisten</ThUrut></tr></thead>
+              <thead><tr><th>No</th><ThUrut k="nim" {...urut}>NIM</ThUrut><ThUrut k="nama" {...urut}>Nama Asisten</ThUrut><th>Aksi</th></tr></thead>
               <tbody>
-                {!kelas && !error && <BarisSkel kolom={3} />}
+                {!kelas && !error && <BarisSkel kolom={4} />}
                 {kelas?.asisten.map((a, i) => (
-                  <tr key={a.id_pengguna}><td>{kelas.halaman.dari + i}</td><td>{a.nomor_induk}</td><td><b>{a.nama}</b></td></tr>
+                  <tr key={a.id_pengguna}><td>{kelas.halaman.dari + i}</td><td>{a.nomor_induk}</td><td><b>{a.nama}</b></td>
+                    <td><button type="button" className="tombol tombol-kecil" onClick={() => setAkanHapus(a)}>Hapus</button></td></tr>
                 ))}
               </tbody>
             </table>
@@ -248,10 +264,10 @@ function KelolaAsisten({ idKelas, onKembali }) {
                   <tr key={a.id_pengguna}>
                     <td>{a.nomor_induk}</td><td><b>{a.nama}</b></td>
                     <td>
-                      <button type="button" aria-pressed={dipilih === a.id_pengguna}
-                        className={`tombol tombol-kecil ${dipilih === a.id_pengguna ? 'tombol-utama' : ''}`}
-                        onClick={() => setDipilih(a.id_pengguna)}>
-                        {dipilih === a.id_pengguna ? 'Dipilih' : 'Pilih'}
+                      <button type="button" aria-pressed={ada(a.id_pengguna)}
+                        className={`tombol tombol-kecil ${ada(a.id_pengguna) ? 'tombol-utama' : ''}`}
+                        onClick={() => tukar(a)}>
+                        {ada(a.id_pengguna) ? 'Dipilih' : 'Pilih'}
                       </button>
                     </td>
                   </tr>
@@ -263,10 +279,20 @@ function KelolaAsisten({ idKelas, onKembali }) {
           {hasil.length > 0 && <p className="redup catatan-hasil">Menampilkan {hasil.length} data (maksimal 20 hasil teratas)</p>}
           <div className="aksi aksi-garis">
             <button type="button" className="tombol" onClick={onKembali}>Batal</button>
-            <button type="button" className="tombol tombol-utama" onClick={simpan} disabled={proses}>{proses ? 'Menyimpan…' : 'Simpan penetapan'}</button>
+            <button type="button" className="tombol tombol-utama" onClick={simpan} disabled={proses}>{proses ? 'Menyimpan…' : `Simpan penetapan${dipilih.length ? ` (${dipilih.length})` : ''}`}</button>
           </div>
         </section>
       </div>
+      {akanHapus && (
+        <Dialog judul="Hapus asisten dari kelas?" onTutup={() => setAkanHapus(null)}
+          aksi={<>
+            <button type="button" className="tombol" onClick={() => setAkanHapus(null)}>Batal</button>
+            <button type="button" className="tombol tombol-utama" onClick={hapus}>Hapus</button>
+          </>}>
+          <p><small className="label-kecil">Asisten</small> {akanHapus.nomor_induk} · {akanHapus.nama}</p>
+          <p className="redup">Asisten yang sudah memiliki presensi, BAP, atau penilaian pada kelas ini tidak dapat dihapus.</p>
+        </Dialog>
+      )}
     </>
   );
 }

@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Bap;
 use App\Models\KelasPraktikum;
+use App\Models\Penilaian;
 use App\Models\Pengguna;
 use App\Models\Periode;
 use App\Models\Praktikum;
+use App\Models\Presensi;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,8 +20,17 @@ class KelasPraktikumController extends Controller
 {
     // shortcut: daftar prodi ditulis tetap; pindah ke tabel bila prodi perlu dikelola laboran.
     public const PRODI = [
-        'Sistem Informasi', 'Informatika', 'Teknologi Informasi', 'Rekayasa Perangkat Lunak', 'Sains Data',
-        'Teknik Elektro', 'Teknik Telekomunikasi', 'Teknik Komputer', 'Teknik Industri', 'Teknik Logistik', 'Bisnis Digital',
+        'Sistem Informasi',
+        'Informatika',
+        'Teknologi Informasi',
+        'Rekayasa Perangkat Lunak',
+        'Sains Data',
+        'Teknik Elektro',
+        'Teknik Telekomunikasi',
+        'Teknik Komputer',
+        'Teknik Industri',
+        'Teknik Logistik',
+        'Bisnis Digital',
     ];
 
     /** UC05 langkah 2: kelas yang diampu dosen pada periode berjalan atau berikutnya (pilihan). */
@@ -30,16 +42,19 @@ class KelasPraktikumController extends Controller
             ->join('praktikum', 'praktikum.id_praktikum', '=', 'kelas_praktikum.id_praktikum')
             ->select('kelas_praktikum.*')
             ->where('praktikum.id_periode', $periode->id_periode)
-            ->when($this->pola(), fn ($q, $pola) => $q->where(fn ($w) => $w->whereRaw('LOWER(praktikum.kode_praktikum) LIKE ?', [$pola])
+            ->when($this->pola(), fn($q, $pola) => $q->where(fn($w) => $w->whereRaw('LOWER(praktikum.kode_praktikum) LIKE ?', [$pola])
                 ->orWhereRaw('LOWER(praktikum.nama_praktikum) LIKE ?', [$pola])->orWhereRaw('LOWER(kelas_praktikum.kode_kelas) LIKE ?', [$pola])->orWhereRaw('LOWER(kelas_praktikum.prodi) LIKE ?', [$pola])))
             ->with('praktikum')->withCount('asisten')
             ->when($this->urut([
-                'kode_mk' => 'praktikum.kode_praktikum', 'mata_kuliah' => 'praktikum.nama_praktikum', 'kelas' => 'kelas_praktikum.kode_kelas', 'prodi' => 'kelas_praktikum.prodi',
+                'kode_mk' => 'praktikum.kode_praktikum',
+                'mata_kuliah' => 'praktikum.nama_praktikum',
+                'kelas' => 'kelas_praktikum.kode_kelas',
+                'prodi' => 'kelas_praktikum.prodi',
                 'jumlah_asisten' => '(select count(*) from penugasan_asisten pa where pa.id_kelas = kelas_praktikum.id_kelas)',
-            ]), fn ($q, $o) => $q->orderByRaw($o))
+            ]), fn($q, $o) => $q->orderByRaw($o))
             ->orderBy('praktikum.kode_praktikum')->orderBy('kelas_praktikum.kode_kelas')
             ->paginate($this->perHalaman());
-        $kelas = $halaman->getCollection()->map(fn ($k) => $this->ringkas($k) + ['jumlah_asisten' => $k->asisten_count]);
+        $kelas = $halaman->getCollection()->map(fn($k) => $this->ringkas($k) + ['jumlah_asisten' => $k->asisten_count]);
 
         return response()->json(['periode' => $periode->nama_periode, 'id_periode' => $periode->id_periode, 'periode_opsi' => Periode::opsi(true), 'prodi' => self::PRODI, 'data' => $kelas, 'halaman' => $this->halaman($halaman)]);
     }
@@ -99,8 +114,8 @@ class KelasPraktikumController extends Controller
         $this->pastikanPengampu($request, $kelas);
 
         $halaman = $kelas->asisten()
-            ->when($this->pola(), fn ($q, $pola) => $q->where(fn ($w) => $w->where('nomor_induk', 'like', $pola)->orWhereRaw('LOWER(nama) LIKE ?', [$pola])))
-            ->when($this->urut(['nim' => 'pengguna.nomor_induk', 'nama' => 'pengguna.nama']), fn ($q, $o) => $q->orderByRaw($o))
+            ->when($this->pola(), fn($q, $pola) => $q->where(fn($w) => $w->where('nomor_induk', 'like', $pola)->orWhereRaw('LOWER(nama) LIKE ?', [$pola])))
+            ->when($this->urut(['nim' => 'pengguna.nomor_induk', 'nama' => 'pengguna.nama']), fn($q, $o) => $q->orderByRaw($o))
             ->orderBy('nama')->orderBy('pengguna.id_pengguna')->select(['pengguna.id_pengguna', 'nama', 'nomor_induk'])->paginate($this->perHalaman());
 
         return response()->json(['data' => $this->ringkas($kelas) + [
@@ -118,9 +133,9 @@ class KelasPraktikumController extends Controller
             return response()->json(['message' => 'Isi NIM atau nama asisten yang dicari.'], 422);
         }
 
-        $pola = '%'.mb_strtolower($cari).'%';
+        $pola = '%' . mb_strtolower($cari) . '%';
         $asisten = Pengguna::whereIn('peran', [Pengguna::PERAN_MAHASISWA, Pengguna::PERAN_ASISTEN])
-            ->where(fn ($q) => $q->where('nomor_induk', 'like', $pola)->orWhereRaw('LOWER(nama) LIKE ?', [$pola]))
+            ->where(fn($q) => $q->where('nomor_induk', 'like', $pola)->orWhereRaw('LOWER(nama) LIKE ?', [$pola]))
             ->orderBy('nama')->limit(20)
             ->get(['id_pengguna', 'nama', 'nomor_induk']);
 
@@ -137,27 +152,64 @@ class KelasPraktikumController extends Controller
         $this->pastikanPengampu($request, $kelas);
 
         $data = $request->validate([
-            'id_asisten' => ['required', 'integer', Rule::exists('pengguna', 'id_pengguna')->whereIn('peran', [Pengguna::PERAN_MAHASISWA, Pengguna::PERAN_ASISTEN])],
+            'id_asisten' => ['required', 'array', 'min:1', 'max:50'],
+            'id_asisten.*' => ['integer', 'distinct', Rule::exists('pengguna', 'id_pengguna')->whereIn('peran', [Pengguna::PERAN_MAHASISWA, Pengguna::PERAN_ASISTEN])],
         ], [
             'id_asisten.required' => 'Pilih asisten terlebih dahulu.',
-            'id_asisten.exists' => 'Asisten tidak ditemukan.',
+            'id_asisten.min' => 'Pilih asisten terlebih dahulu.',
+            'id_asisten.*.exists' => 'Asisten tidak ditemukan.',
         ]);
 
-        $asisten = Pengguna::findOrFail($data['id_asisten']);
-        $kelasLain = KelasPraktikum::where('id_praktikum', $kelas->id_praktikum)
-            ->whereHas('asisten', fn ($q) => $q->where('pengguna.id_pengguna', $asisten->id_pengguna))
-            ->first();
+        $asisten = Pengguna::findMany($data['id_asisten']);
 
-        if ($kelasLain) {
-            throw ValidationException::withMessages(['id_asisten' => $kelasLain->id_kelas === $kelas->id_kelas
-                ? "{$asisten->nama} sudah ditetapkan pada kelas ini."
-                : "{$asisten->nama} sudah ditugaskan pada kelas lain ({$kelasLain->kode_kelas}) dalam mata kuliah ini."]);
+        // Kumpulkan semua yang bermasalah dulu, supaya dosen melihat seluruh nama sekaligus.
+        $masalah = [];
+        foreach ($asisten as $a) {
+            $kelasLain = KelasPraktikum::where('id_praktikum', $kelas->id_praktikum)
+                ->whereHas('asisten', fn($q) => $q->where('pengguna.id_pengguna', $a->id_pengguna))
+                ->first();
+            if ($kelasLain) {
+                $masalah[] = $kelasLain->id_kelas === $kelas->id_kelas
+                    ? "{$a->nama} sudah ditetapkan pada kelas ini."
+                    : "{$a->nama} sudah ditugaskan pada kelas lain ({$kelasLain->kode_kelas}) dalam mata kuliah ini.";
+            }
+        }
+        if ($masalah) {
+            throw ValidationException::withMessages(['id_asisten' => $masalah]);
         }
 
-        $kelas->asisten()->attach($asisten->id_pengguna, ['id_praktikum' => $kelas->id_praktikum]);
-        $asisten->update(['peran' => Pengguna::PERAN_ASISTEN]);
+        DB::transaction(function () use ($asisten, $kelas) {
+            foreach ($asisten as $a) {
+                $kelas->asisten()->attach($a->id_pengguna, ['id_praktikum' => $kelas->id_praktikum]);
+                $a->update(['peran' => Pengguna::PERAN_ASISTEN]);
+            }
+        });
 
-        return response()->json(['message' => "{$asisten->nama} berhasil ditetapkan sebagai asisten kelas {$kelas->kode_kelas}."], 201);
+        $pesan = $asisten->count() === 1
+            ? "{$asisten->first()->nama} berhasil ditetapkan sebagai asisten kelas {$kelas->kode_kelas}."
+            : "{$asisten->count()} asisten berhasil ditetapkan pada kelas {$kelas->kode_kelas}.";
+
+        return response()->json(['message' => $pesan], 201);
+    }
+
+
+    /** Menghapus penugasan asisten dari kelas. Ditolak bila asisten sudah punya presensi, BAP, atau penilaian pada kelas ini, agar datanya tidak yatim. */
+    public function hapusAsisten(Request $request, KelasPraktikum $kelas, int $asisten): JsonResponse
+    {
+        $this->pastikanPengampu($request, $kelas);
+
+        $a = $kelas->asisten()->where('pengguna.id_pengguna', $asisten)->first();
+        abort_if(! $a, 404, 'Asisten tidak ditemukan pada kelas ini.');
+
+        $kunci = ['id_kelas' => $kelas->id_kelas, 'id_asisten' => $a->id_pengguna];
+        if (Presensi::where($kunci)->exists() || Bap::where($kunci)->exists() || Penilaian::where($kunci)->exists()) {
+            throw ValidationException::withMessages(['id_asisten' => ["{$a->nama} sudah memiliki presensi, BAP, atau penilaian pada kelas ini sehingga tidak dapat dihapus."]]);
+        }
+
+        $kelas->asisten()->detach($a->id_pengguna);
+        $a->segarkanPeran();
+
+        return response()->json(['message' => "{$a->nama} dihapus dari kelas {$kelas->kode_kelas}."]);
     }
 
     private function pastikanPengampu(Request $request, KelasPraktikum $kelas): void
