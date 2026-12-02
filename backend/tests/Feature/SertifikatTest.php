@@ -11,29 +11,30 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
+use ZipArchive;
 
-/** UC09 / US12 Menerbitkan sertifikat dari penilaian terkirim — KF-19, KF-20. */
+/** UC09 / US12 Menerbitkan dan mengunduh sertifikat kosongan (tanpa nomor surat, TTD, dan stempel). */
 class SertifikatTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** Laboran masuk; syarat periode (nomor surat, tanda tangan, stempel) sudah terisi kecuali dimatikan. */
-    private function laboran(bool $syaratLengkap = true): void
+    private function laboran(bool $isiPenandatangan = true): void
     {
-        $disk = Storage::fake(config('filesystems.upload_disk'));
-        if ($syaratLengkap) {
-            $disk->put('pengesahan/ttd.png', UploadedFile::fake()->image('ttd.png', 200, 100)->getContent());
-            $disk->put('pengesahan/stempel.png', UploadedFile::fake()->image('stempel.png', 120, 120)->getContent());
-            Periode::berjalan()->update(['nomor_surat' => '641/AKD09/TUKS/2026', 'path_tanda_tangan' => 'pengesahan/ttd.png', 'path_stempel' => 'pengesahan/stempel.png', 'nama_penandatangan' => 'Dr. Direktur', 'nip_penandatangan' => '25760006']);
+        Storage::fake(config('filesystems.upload_disk'));
+        if ($isiPenandatangan) {
+            Periode::berjalan()->update([
+                'nama_penandatangan' => 'DR. MOHAMMAD YANUAR HARIYAWAN, S.T., M.T.',
+                'nip_penandatangan' => '25760006',
+            ]);
         }
         $this->masukSebagai(Pengguna::factory()->admin()->create());
     }
 
     /** @return array{0: \App\Models\KelasPraktikum, 1: Pengguna, 2: Penilaian} */
-    private function penilaian(string $status = Penilaian::TERKIRIM): array
+    private function penilaian(string $status = Penilaian::TERKIRIM, string $nama = 'Salsabila Putri'): array
     {
         $kelas = $this->buatKelas();
-        $asisten = Pengguna::factory()->asisten()->create(['nama' => 'Salsabila Putri']);
+        $asisten = Pengguna::factory()->asisten()->create(['nama' => $nama]);
         $this->tugaskan($asisten, $kelas);
         $p = Penilaian::create(['id_kelas' => $kelas->id_kelas, 'id_asisten' => $asisten->id_pengguna, 'status' => $status]);
         $p->komponen()->sync(KomponenPenilaian::pluck('id_komponen')->mapWithKeys(fn ($id) => [$id => ['nilai' => 85]])->all());
@@ -48,9 +49,10 @@ class SertifikatTest extends TestCase
         $this->tugaskan(Pengguna::factory()->asisten()->create(['nama' => 'Zulkifli']), $this->buatKelas(kodeMk: 'SI3107'));
 
         $r = $this->getJson('/api/sertifikat/penerbitan')->assertOk()
-            ->assertJsonPath('syarat', ['nomor_surat' => true, 'tanda_tangan' => true, 'stempel' => true, 'penilaian_terkirim' => true, 'lengkap' => true])
+            ->assertJsonPath('syarat', ['penandatangan' => true, 'penilaian_terkirim' => true, 'lengkap' => true])
             ->assertJsonCount(2, 'baris')
-            ->assertJsonPath('baris.0.penilaian', 'terkirim')->assertJsonPath('baris.0.id_sertifikat', null)
+            ->assertJsonPath('baris.0.penilaian', 'terkirim')
+            ->assertJsonPath('baris.0.id_sertifikat', null)
             ->assertJsonPath('baris.1.penilaian', 'belum');
         $this->assertSame($terkirim->id_kelas, $r->json('baris.0.id_kelas'));
         $this->getJson('/api/sertifikat/penerbitan?q=zulkifli')->assertJsonCount(1, 'baris');
@@ -59,7 +61,7 @@ class SertifikatTest extends TestCase
     public function test_daftar_penerbitan_dapat_diurutkan(): void
     {
         $this->laboran();
-        $this->penilaian(); // Salsabila, terkirim
+        $this->penilaian();
         $this->tugaskan(Pengguna::factory()->asisten()->create(['nama' => 'Aaron']), $this->buatKelas(kodeMk: 'SI3107'));
 
         $this->getJson('/api/sertifikat/penerbitan?urut=nama&arah=desc')->assertJsonPath('baris.0.nama', 'Salsabila Putri');
@@ -67,79 +69,114 @@ class SertifikatTest extends TestCase
         $this->getJson('/api/sertifikat/penerbitan?urut=penilaian&arah=asc')->assertJsonPath('baris.0.penilaian', 'belum');
     }
 
-    public function test_syarat_belum_lengkap_ditampilkan(): void
-    {
-        $this->laboran(syaratLengkap: false);
-        $this->getJson('/api/sertifikat/penerbitan')->assertOk()
-            ->assertJsonPath('syarat', ['nomor_surat' => false, 'tanda_tangan' => false, 'stempel' => false, 'penilaian_terkirim' => false, 'lengkap' => false]);
-    }
-
-    public function test_terbitkan_membuat_sertifikat_dan_berkas_pdf(): void
-    {
-        $this->laboran();
-        [$kelas, $asisten, $p] = $this->penilaian();
-
-        $this->postJson("/api/sertifikat/terbitkan/{$kelas->id_kelas}/{$asisten->id_pengguna}")->assertCreated()
-            ->assertJsonPath('message', 'Sertifikat Salsabila Putri berhasil diterbitkan.');
-
-        $s = Sertifikat::firstWhere('id_penilaian', $p->id_penilaian);
-        $this->assertSame('641/AKD09/TUKS/2026', $s->nomor_surat);
-        $this->assertStringStartsWith('%PDF', Storage::disk(config('filesystems.upload_disk'))->get($s->berkas_sertifikat));
-        $this->getJson('/api/sertifikat/penerbitan')->assertJsonPath('baris.0.id_sertifikat', $s->id_sertifikat);
-    }
-
-    public function test_sertifikat_tidak_dapat_diterbitkan_dua_kali(): void
+    public function test_terbitkan_kosongan_ditolak_karena_sertifikat_harus_final(): void
     {
         $this->laboran();
         [$kelas, $asisten] = $this->penilaian();
-        $url = "/api/sertifikat/terbitkan/{$kelas->id_kelas}/{$asisten->id_pengguna}";
 
-        $this->postJson($url)->assertCreated();
-        $this->postJson($url)->assertStatus(409);
-        $this->assertSame(1, Sertifikat::count());
+        $this->postJson("/api/sertifikat/terbitkan/{$kelas->id_kelas}/{$asisten->id_pengguna}")
+            ->assertUnprocessable();
+        $this->assertSame(0, Sertifikat::count());
     }
 
-    public function test_hanya_penilaian_terkirim_yang_dapat_diterbitkan(): void
+    public function test_hanya_penilaian_terkirim_yang_dapat_diunggah_final(): void
     {
         $this->laboran();
         [$kelas, $asisten] = $this->penilaian(Penilaian::DRAFT);
         $tanpaNilai = Pengguna::factory()->asisten()->create();
         $this->tugaskan($tanpaNilai, $kelas);
+        $pdf = UploadedFile::fake()->createWithContent('final.pdf', '%PDF-1.4');
 
-        $this->postJson("/api/sertifikat/terbitkan/{$kelas->id_kelas}/{$asisten->id_pengguna}")->assertUnprocessable();
-        $this->postJson("/api/sertifikat/terbitkan/{$kelas->id_kelas}/{$tanpaNilai->id_pengguna}")->assertUnprocessable();
+        $this->post("/api/sertifikat/final/{$kelas->id_kelas}/{$asisten->id_pengguna}", ['berkas' => $pdf], ['Accept' => 'application/json'])->assertUnprocessable();
+        $this->post("/api/sertifikat/final/{$kelas->id_kelas}/{$tanpaNilai->id_pengguna}", ['berkas' => $pdf], ['Accept' => 'application/json'])->assertUnprocessable();
         $this->assertSame(0, Sertifikat::count());
     }
 
-    public function test_penerbitan_ditolak_bila_nomor_surat_tanda_tangan_atau_stempel_belum_terisi(): void
-    {
-        $this->laboran(syaratLengkap: false);
-        [$kelas, $asisten] = $this->penilaian();
-        $url = "/api/sertifikat/terbitkan/{$kelas->id_kelas}/{$asisten->id_pengguna}";
-
-        $this->postJson($url)->assertUnprocessable();
-        foreach ([['nomor_surat' => '1/A'], ['path_tanda_tangan' => 'pengesahan/ttd.png']] as $sebagian) { // masih ada yang kosong
-            Storage::disk(config('filesystems.upload_disk'))->put('pengesahan/ttd.png', UploadedFile::fake()->image('ttd.png')->getContent());
-            Periode::berjalan()->update($sebagian);
-            $this->postJson($url)->assertUnprocessable();
-        }
-        $this->assertSame(0, Sertifikat::count());
-    }
-
-    public function test_tautan_bertanda_tangan_membuka_pdf_dan_tanpa_tanda_tangan_ditolak(): void
+    public function test_unduh_sertifikat_kosongan_per_asisten_semua_format(): void
     {
         $this->laboran();
-        [$kelas, $asisten, $p] = $this->penilaian();
-        $this->postJson("/api/sertifikat/terbitkan/{$kelas->id_kelas}/{$asisten->id_pengguna}")->assertCreated();
-        $s = Sertifikat::firstWhere('id_penilaian', $p->id_penilaian);
+        [$kelas, $asisten] = $this->penilaian();
 
-        $url = $this->getJson("/api/sertifikat/{$s->id_sertifikat}/tautan")->assertOk()->json('url');
-        $r = $this->get($url)->assertOk();
-        $this->assertSame('application/pdf', $r->headers->get('Content-Type'));
-        $this->get("/api/sertifikat/{$s->id_sertifikat}/berkas")->assertForbidden();
+        $signature = [
+            'pdf' => ['application/pdf', '%PDF'],
+            'png' => ['image/png', "\x89PNG"],
+            'jpg' => ['image/jpeg', "\xFF\xD8\xFF"],
+            'jpeg' => ['image/jpeg', "\xFF\xD8\xFF"],
+            'pptx' => ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'PK'],
+            'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'PK'],
+        ];
+
+        foreach ($signature as $fmt => [$mime, $magic]) {
+            $t = $this->getJson("/api/sertifikat/unduh-tautan/{$kelas->id_kelas}/{$asisten->id_pengguna}?format={$fmt}")->assertOk();
+            $res = $this->get($t->json('url'))->assertOk();
+            $this->assertSame($mime, $res->headers->get('Content-Type'));
+            $this->assertStringStartsWith($magic, $res->getContent());
+        }
+
+        // Verifikasi isi PPTX editable: NO: kosong dan nama penandatangan tampil
+        $pptxUrl = $this->getJson("/api/sertifikat/unduh-tautan/{$kelas->id_kelas}/{$asisten->id_pengguna}?format=pptx")->json('url');
+        $pptxBytes = $this->get($pptxUrl)->getContent();
+        $tmp = tempnam(sys_get_temp_dir(), 't_pptx_');
+        file_put_contents($tmp, $pptxBytes);
+        $zip = new ZipArchive;
+        $zip->open($tmp);
+        $slideXml = $zip->getFromName('ppt/slides/slide1.xml');
+        $zip->close();
+        @unlink($tmp);
+
+        $this->assertStringContainsString('NO: ', $slideXml);
+        $this->assertStringContainsString('Salsabila Putri', $slideXml);
+        $this->assertStringContainsString('DR. MOHAMMAD YANUAR HARIYAWAN, S.T., M.T.', $slideXml);
+        $this->assertStringContainsString('NIP : 25760006', $slideXml);
     }
 
-    public function test_hanya_laboran_yang_dapat_menerbitkan(): void
+    public function test_unduh_semua_sertifikat_asprak_sekaligus(): void
+    {
+        $this->laboran();
+        [$kelas] = $this->penilaian(Penilaian::TERKIRIM, 'Asisten Satu');
+        $asisten2 = Pengguna::factory()->asisten()->create(['nama' => 'Asisten Dua']);
+        $this->tugaskan($asisten2, $kelas);
+        $p2 = Penilaian::create(['id_kelas' => $kelas->id_kelas, 'id_asisten' => $asisten2->id_pengguna, 'status' => Penilaian::TERKIRIM]);
+        $p2->komponen()->sync(KomponenPenilaian::pluck('id_komponen')->mapWithKeys(fn ($id) => [$id => ['nilai' => 90]])->all());
+
+        // Bulk PPTX: 2 slide
+        $tPptx = $this->getJson('/api/sertifikat/unduh-semua-tautan?format=pptx')->assertOk();
+        $pptxBytes = $this->get($tPptx->json('url'))->assertOk()->getContent();
+        $tmp = tempnam(sys_get_temp_dir(), 't_bulk_pptx_');
+        file_put_contents($tmp, $pptxBytes);
+        $zip = new ZipArchive;
+        $zip->open($tmp);
+        $this->assertNotFalse($zip->getFromName('ppt/slides/slide1.xml'));
+        $this->assertNotFalse($zip->getFromName('ppt/slides/slide2.xml'));
+        $zip->close();
+        @unlink($tmp);
+
+        // Bulk PNG: ZIP berisi 2 gambar PNG
+        $tPng = $this->getJson('/api/sertifikat/unduh-semua-tautan?format=png')->assertOk();
+        $resPng = $this->get($tPng->json('url'))->assertOk();
+        $this->assertSame('application/zip', $resPng->headers->get('Content-Type'));
+        $tmpZip = tempnam(sys_get_temp_dir(), 't_bulk_png_');
+        file_put_contents($tmpZip, $resPng->getContent());
+        $zipImg = new ZipArchive;
+        $zipImg->open($tmpZip);
+        $this->assertSame(2, $zipImg->numFiles);
+        $zipImg->close();
+        @unlink($tmpZip);
+
+        // Bulk DOCX & PDF
+        $tDocx = $this->getJson('/api/sertifikat/unduh-semua-tautan?format=docx')->assertOk();
+        $this->assertStringStartsWith('PK', $this->get($tDocx->json('url'))->assertOk()->getContent());
+
+        $tPdf = $this->getJson('/api/sertifikat/unduh-semua-tautan?format=pdf')->assertOk();
+        $this->assertStringStartsWith('%PDF', $this->get($tPdf->json('url'))->assertOk()->getContent());
+
+        // Filter per prodi
+        $tFilter = $this->getJson('/api/sertifikat/unduh-semua-tautan?format=pptx&prodi=Sistem%20Informasi')->assertOk();
+        $this->assertStringStartsWith('PK', $this->get($tFilter->json('url'))->assertOk()->getContent());
+        $this->getJson('/api/sertifikat/unduh-semua-tautan?format=pptx&prodi=Prodi%20Kosong')->assertUnprocessable();
+    }
+
+    public function test_hanya_laboran_yang_dapat_menerbitkan_dan_unduh_semua(): void
     {
         Storage::fake(config('filesystems.upload_disk'));
         [$kelas, $asisten] = $this->penilaian();
@@ -147,6 +184,7 @@ class SertifikatTest extends TestCase
 
         $this->getJson('/api/sertifikat/penerbitan')->assertForbidden();
         $this->postJson("/api/sertifikat/terbitkan/{$kelas->id_kelas}/{$asisten->id_pengguna}")->assertForbidden();
+        $this->getJson('/api/sertifikat/unduh-semua-tautan?format=pptx')->assertForbidden();
     }
 
     public function test_asisten_melihat_dan_mengunduh_sertifikatnya_sendiri(): void
@@ -154,8 +192,10 @@ class SertifikatTest extends TestCase
         $this->laboran();
         [$kelas, $asisten, $p] = $this->penilaian();
         $lain = $this->buatKelas(kodeMk: 'SI3107');
-        $this->tugaskan($asisten, $lain); // praktikum kedua: belum dinilai
-        $this->postJson("/api/sertifikat/terbitkan/{$kelas->id_kelas}/{$asisten->id_pengguna}")->assertCreated();
+        $this->tugaskan($asisten, $lain);
+        $this->post("/api/sertifikat/final/{$kelas->id_kelas}/{$asisten->id_pengguna}", [
+            'berkas' => UploadedFile::fake()->createWithContent('final.pdf', '%PDF-1.4 FINAL'),
+        ], ['Accept' => 'application/json'])->assertOk();
         $s = Sertifikat::firstWhere('id_penilaian', $p->id_penilaian);
 
         $this->masukSebagai($asisten);
@@ -164,7 +204,7 @@ class SertifikatTest extends TestCase
         $this->getJson('/api/sertifikat-saya?q=SI3107')->assertJsonCount(1, 'baris')->assertJsonPath('baris.0.id_sertifikat', null);
 
         $t = $this->getJson("/api/sertifikat-saya/{$s->id_sertifikat}/tautan")->assertOk();
-        $this->assertStringStartsWith('Sertifikat_', $t->json('nama_berkas'));
+        $this->assertStringEndsWith('_Final.pdf', $t->json('nama_berkas'));
         $unduh = $this->get($t->json('url'))->assertOk();
         $this->assertStringContainsString('attachment', $unduh->headers->get('Content-Disposition'));
     }
@@ -173,14 +213,16 @@ class SertifikatTest extends TestCase
     {
         $this->laboran();
         [$kelas, $asisten, $p] = $this->penilaian();
-        $this->postJson("/api/sertifikat/terbitkan/{$kelas->id_kelas}/{$asisten->id_pengguna}")->assertCreated();
+        $this->post("/api/sertifikat/final/{$kelas->id_kelas}/{$asisten->id_pengguna}", [
+            'berkas' => UploadedFile::fake()->createWithContent('final.pdf', '%PDF-1.4 FINAL'),
+        ], ['Accept' => 'application/json'])->assertOk();
         $s = Sertifikat::firstWhere('id_penilaian', $p->id_penilaian);
 
         $orangLain = Pengguna::factory()->asisten()->create();
-        $this->tugaskan($orangLain, $this->buatKelas(kodeMk: 'SI3107')); // peran asisten hanya berlaku bila ada penugasan
+        $this->tugaskan($orangLain, $this->buatKelas(kodeMk: 'SI3107'));
         $this->masukSebagai($orangLain);
         $this->getJson("/api/sertifikat-saya/{$s->id_sertifikat}/tautan")->assertForbidden();
-        $this->getJson('/api/sertifikat-saya')->assertOk()->assertJsonCount(1, 'baris')->assertJsonPath('baris.0.id_sertifikat', null); // hanya miliknya sendiri
+        $this->getJson('/api/sertifikat-saya')->assertOk()->assertJsonCount(1, 'baris')->assertJsonPath('baris.0.id_sertifikat', null);
 
         $this->masukSebagai(Pengguna::factory()->dosen()->create());
         $this->getJson('/api/sertifikat-saya')->assertForbidden();
@@ -190,32 +232,15 @@ class SertifikatTest extends TestCase
     {
         $this->laboran();
         [$kelas, $asisten, $p] = $this->penilaian();
-        $this->postJson("/api/sertifikat/terbitkan/{$kelas->id_kelas}/{$asisten->id_pengguna}")->assertCreated();
+        $this->post("/api/sertifikat/final/{$kelas->id_kelas}/{$asisten->id_pengguna}", [
+            'berkas' => UploadedFile::fake()->createWithContent('final.pdf', '%PDF-1.4 FINAL'),
+        ], ['Accept' => 'application/json'])->assertOk();
         $s = Sertifikat::firstWhere('id_penilaian', $p->id_penilaian);
 
         $asisten->update(['peran' => Pengguna::PERAN_MAHASISWA]);
         $this->masukSebagai($asisten);
         $this->getJson('/api/sertifikat-saya')->assertOk()->assertJsonPath('baris.0.id_sertifikat', $s->id_sertifikat);
         $this->getJson("/api/sertifikat-saya/{$s->id_sertifikat}/tautan")->assertOk();
-    }
-
-    public function test_berkas_dibuat_ulang_dari_pengaturan_periode_saat_ini(): void
-    {
-        $this->laboran();
-        [$kelas, $asisten, $p] = $this->penilaian();
-        $this->postJson("/api/sertifikat/terbitkan/{$kelas->id_kelas}/{$asisten->id_pengguna}")->assertCreated();
-        $s = Sertifikat::firstWhere('id_penilaian', $p->id_penilaian);
-        $disk = Storage::disk(config('filesystems.upload_disk'));
-        $lama = $disk->get($s->berkas_sertifikat);
-
-        // laboran mengubah posisi stempel dan nomor surat setelah sertifikat terbit
-        Periode::berjalan()->update(['stempel_x' => 10, 'stempel_y' => 10, 'ttd_ukuran' => 30, 'nomor_surat' => '999/BARU/2026']);
-        $url = $this->getJson("/api/sertifikat/{$s->id_sertifikat}/tautan")->json('url');
-        $this->get($url)->assertOk();
-
-        $this->assertNotSame($lama, $disk->get($s->fresh()->berkas_sertifikat));
-        $this->assertSame('999/BARU/2026', $s->fresh()->nomor_surat);
-        $this->getJson('/api/sertifikat/penerbitan')->assertOk();
     }
 
     public function test_seeder_alumni_menerbitkan_sertifikat_semester_lalu_yang_dapat_diunduh_mahasiswa(): void
@@ -228,13 +253,113 @@ class SertifikatTest extends TestCase
         $this->tugaskan($alumni, $kelas);
 
         $this->seed(\Database\Seeders\SertifikatAlumniSeeder::class);
-        $this->seed(\Database\Seeders\SertifikatAlumniSeeder::class); // dapat diulang tanpa menggandakan
+        $this->seed(\Database\Seeders\SertifikatAlumniSeeder::class);
         $this->assertSame(1, Sertifikat::count());
 
         $this->masukSebagai($alumni);
         $baris = $this->getJson('/api/sertifikat-saya')->assertOk()->assertJsonCount(1, 'baris')->json('baris.0');
         $this->assertNotNull($baris['id_sertifikat']);
         $t = $this->getJson("/api/sertifikat-saya/{$baris['id_sertifikat']}/tautan")->assertOk();
-        $this->assertStringStartsWith('%PDF', $this->get($t->json('url'))->assertOk()->streamedContent());
+        $this->assertStringStartsWith('%PDF', $this->get($t->json('url'))->assertOk()->getContent());
+    }
+
+    public function test_unggah_sertifikat_final_satuan_otomatis_terbit_dan_terdistribusi_ke_asisten(): void
+    {
+        $this->laboran();
+        [$kelas, $asisten, $p] = $this->penilaian();
+        $berkasFinal = UploadedFile::fake()->createWithContent('final_sekpim.pdf', '%PDF-1.4 FINAL-SEKPIM-RESMI');
+
+        $this->post("/api/sertifikat/final/{$kelas->id_kelas}/{$asisten->id_pengguna}", [
+            'berkas' => $berkasFinal,
+        ], ['Accept' => 'application/json'])
+            ->assertOk()
+            ->assertJsonPath('format_final', 'PDF');
+
+        $s = Sertifikat::firstWhere('id_penilaian', $p->id_penilaian);
+        $this->assertNotNull($s);
+        $this->assertNotNull($s->berkas_final);
+
+        // Endpoint pratinjau mengembalikan JSON base64 (bukan unduhan PDF langsung)
+        $this->getJson("/api/sertifikat/{$s->id_sertifikat}/pratinjau")
+            ->assertOk()
+            ->assertJsonPath('format', 'PDF')
+            ->assertJsonPath('data_base64', base64_encode('%PDF-1.4 FINAL-SEKPIM-RESMI'));
+
+        // Asisten mengunduh berkas final resmi (bukan kosongan)
+        $this->masukSebagai($asisten);
+        $this->getJson('/api/sertifikat-saya')->assertOk()
+            ->assertJsonPath('baris.0.final', true)
+            ->assertJsonPath('baris.0.format_final', 'PDF');
+
+        $t = $this->getJson("/api/sertifikat-saya/{$s->id_sertifikat}/tautan")->assertOk();
+        $this->assertStringContainsString('_Final.pdf', $t->json('nama_berkas'));
+        $this->assertSame('%PDF-1.4 FINAL-SEKPIM-RESMI', $this->get($t->json('url'))->assertOk()->streamedContent());
+    }
+
+    public function test_unggah_massal_zip_dan_multi_file_terdistribusi_otomatis_berdasarkan_nim(): void
+    {
+        $this->laboran();
+        [$kelas, $a1] = $this->penilaian(Penilaian::TERKIRIM, 'Asisten Pertama');
+        $a2 = Pengguna::factory()->asisten()->create(['nama' => 'Asisten Kedua']);
+        $this->tugaskan($a2, $kelas);
+        $p2 = Penilaian::create(['id_kelas' => $kelas->id_kelas, 'id_asisten' => $a2->id_pengguna, 'status' => Penilaian::TERKIRIM]);
+        $p2->komponen()->sync(KomponenPenilaian::pluck('id_komponen')->mapWithKeys(fn ($id) => [$id => ['nilai' => 88]])->all());
+
+        // Buat ZIP berisi 2 sertifikat final sesuai NIM + 1 file asing yang tidak cocok
+        $tmpZip = tempnam(sys_get_temp_dir(), 'final_zip_').'.zip';
+        $zip = new ZipArchive;
+        $zip->open($tmpZip, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        $zip->addFromString("Sertifikat_{$a1->nomor_induk}_{$kelas->praktikum->kode_praktikum}.pdf", '%PDF-FINAL-A1');
+        $zip->addFromString("{$a2->nomor_induk}.png", "\x89PNG-FINAL-A2");
+        $zip->addFromString('dokumen_tidak_dikenal.pdf', '%PDF-UNKNOWN');
+        $zip->close();
+
+        $uploadZip = new UploadedFile($tmpZip, 'sekpim_final.zip', 'application/zip', null, true);
+
+        $res = $this->post('/api/sertifikat/final-massal', [
+            'berkas' => [$uploadZip],
+        ], ['Accept' => 'application/json'])
+            ->assertOk()
+            ->assertJsonCount(2, 'berhasil')
+            ->assertJsonCount(1, 'gagal');
+        @unlink($tmpZip);
+
+        $this->assertSame(2, Sertifikat::whereNotNull('berkas_final')->count());
+
+        // Verifikasi asisten ke-2 menerima file PNG finalnya
+        $s2 = Sertifikat::firstWhere('id_penilaian', $p2->id_penilaian);
+        $this->masukSebagai($a2);
+        $t2 = $this->getJson("/api/sertifikat-saya/{$s2->id_sertifikat}/tautan")->assertOk();
+        $this->assertStringContainsString('_Final.png', $t2->json('nama_berkas'));
+        $this->assertSame("\x89PNG-FINAL-A2", $this->get($t2->json('url'))->assertOk()->streamedContent());
+    }
+
+    public function test_unggah_massal_satu_pdf_multi_halaman_otomatis_dipecah_dan_didistribusikan(): void
+    {
+        $this->laboran();
+        [$k1, $a1, $p1] = $this->penilaian(Penilaian::TERKIRIM, 'Cahyo Simbolon');
+        $k2 = $this->buatKelas(kodeMk: 'SI4999');
+        $k2->praktikum->update(['nama_praktikum' => 'Praktikum Arsitektur Komputer']);
+        $this->tugaskan($a1, $k2); // Asisten sama, praktikum berbeda
+        $p2 = Penilaian::create(['id_kelas' => $k2->id_kelas, 'id_asisten' => $a1->id_pengguna, 'status' => Penilaian::TERKIRIM]);
+        $p2->komponen()->sync(KomponenPenilaian::pluck('id_komponen')->mapWithKeys(fn ($id) => [$id => ['nilai' => 92]])->all());
+
+        // Buat 1 PDF berisi 2 halaman dari generator sistem
+        $tSemua = $this->getJson('/api/sertifikat/unduh-semua-tautan?format=pdf')->assertOk();
+        $pdfMulti = $this->get($tSemua->json('url'))->assertOk()->getContent();
+        $uploadPdf = UploadedFile::fake()->createWithContent('sertifikat_sekpim_16_halaman.pdf', $pdfMulti);
+
+        $this->post('/api/sertifikat/final-massal', [
+            'berkas' => [$uploadPdf],
+        ], ['Accept' => 'application/json'])
+            ->assertOk()
+            ->assertJsonCount(2, 'berhasil')
+            ->assertJsonCount(0, 'gagal');
+
+        $s1 = Sertifikat::firstWhere('id_penilaian', $p1->id_penilaian);
+        $s2 = Sertifikat::firstWhere('id_penilaian', $p2->id_penilaian);
+        $this->assertNotNull($s1?->berkas_final);
+        $this->assertNotNull($s2?->berkas_final);
+        $this->assertNotSame($s1->berkas_final, $s2->berkas_final);
     }
 }

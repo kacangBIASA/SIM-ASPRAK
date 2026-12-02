@@ -5,18 +5,19 @@ use App\Http\Controllers\BerandaController;
 use App\Http\Controllers\ChatbotController;
 use App\Http\Controllers\KelasPraktikumController;
 use App\Http\Controllers\LoginController;
-use App\Http\Controllers\NomorSuratController;
-use App\Http\Controllers\PengesahanController;
 use App\Http\Controllers\PenilaianController;
 use App\Http\Controllers\PresensiController;
 use App\Http\Controllers\RekapitulasiController;
 use App\Http\Controllers\SertifikatController;
+use App\Http\Controllers\TemplateSertifikatController;
 use Illuminate\Support\Facades\Route;
 
 // US01 / UC01 Login
 Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:30,1');
 
 Route::get('/bap/{bap}/berkas', [BapController::class, 'berkas'])->name('bap.berkas')->middleware('signed');
+Route::get('/sertifikat/unduh-semua/berkas', [SertifikatController::class, 'unduhSemuaBerkas'])->name('sertifikat.unduh-semua-berkas')->middleware('signed');
+Route::get('/sertifikat/unduh/{kelas}/{asisten}/berkas', [SertifikatController::class, 'unduhBerkas'])->name('sertifikat.unduh-berkas')->middleware('signed');
 Route::get('/sertifikat/{sertifikat}/berkas', [SertifikatController::class, 'berkas'])->name('sertifikat.berkas')->middleware('signed');
 
 Route::middleware('auth:sanctum')->group(function () {
@@ -72,18 +73,21 @@ Route::middleware('auth:sanctum')->group(function () {
         // US04 / UC04 Melihat rekapitulasi kehadiran dalam BAP
         Route::get('/rekapitulasi', [RekapitulasiController::class, 'index']);
 
-        // US11 / UC10 Mengisi nomor surat sertifikat
-        Route::get('/sertifikat/nomor-surat', [NomorSuratController::class, 'show']);
-        Route::post('/sertifikat/nomor-surat', [NomorSuratController::class, 'simpan']);
+        // Penandatangan & Kanvas Desain Template Sertifikat
+        Route::get('/sertifikat/penandatangan', [TemplateSertifikatController::class, 'penandatangan']);
+        Route::post('/sertifikat/penandatangan', [TemplateSertifikatController::class, 'simpanPenandatangan']);
+        Route::get('/sertifikat/template', [TemplateSertifikatController::class, 'show']);
+        Route::post('/sertifikat/template', [TemplateSertifikatController::class, 'simpan']);
+        Route::post('/sertifikat/template/reset', [TemplateSertifikatController::class, 'reset']);
 
-        // US10 / UC09 Mengunggah tanda tangan dan stempel digital
-        Route::get('/sertifikat/pengesahan', [PengesahanController::class, 'show']);
-        Route::post('/sertifikat/pengesahan', [PengesahanController::class, 'simpan']);
-        Route::post('/sertifikat/pengesahan/posisi', [PengesahanController::class, 'posisi']);
-
-        // US12 Menerbitkan sertifikat dari penilaian terkirim
+        // US12 Menerbitkan, mengunduh kosongan, & mengunggah sertifikat final (distribusi ke asisten)
         Route::get('/sertifikat/penerbitan', [SertifikatController::class, 'index']);
         Route::post('/sertifikat/terbitkan/{kelas}/{asisten}', [SertifikatController::class, 'terbitkan']);
+        Route::post('/sertifikat/final/{kelas}/{asisten}', [SertifikatController::class, 'unggahFinal']);
+        Route::post('/sertifikat/final-massal', [SertifikatController::class, 'unggahFinalMassal']);
+        Route::get('/sertifikat/unduh-semua-tautan', [SertifikatController::class, 'unduhSemuaTautan']);
+        Route::get('/sertifikat/unduh-tautan/{kelas}/{asisten}', [SertifikatController::class, 'unduhTautan']);
+        Route::get('/sertifikat/{sertifikat}/pratinjau', [SertifikatController::class, 'pratinjau']);
         Route::get('/sertifikat/{sertifikat}/tautan', [SertifikatController::class, 'tautan']);
 
         // US14 Mengelola dokumen sumber chatbot

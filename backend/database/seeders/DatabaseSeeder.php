@@ -31,6 +31,7 @@ class DatabaseSeeder extends Seeder
         $this->dataBanyak($periode);
         $this->semesterLalu(Periode::lalu());
         $this->call(SertifikatAlumniSeeder::class);
+        $this->call(PenilaianSiapTerbitSeeder::class);
     }
 
     private function dataBanyak(Periode $periode): void

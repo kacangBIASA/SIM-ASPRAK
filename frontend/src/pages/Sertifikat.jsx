@@ -1,26 +1,28 @@
 import { useState } from 'react';
 import { useSubJudul } from '../subjudul';
-import NomorSurat from './NomorSurat';
-import TandaTanganStempel from './TandaTanganStempel';
-import AturPosisiStempel from './AturPosisiStempel';
+import Penandatangan from './Penandatangan';
+import KanvasTemplate from './KanvasTemplate';
 import Penerbitan from './Penerbitan';
 
-/* Sertifikat (laboran): tab Nomor surat (US11) dan Tanda tangan dan stempel (US10, termasuk layar Atur posisi). Tab Penerbitan (US12). */
-const TAB = [['nomor', 'Nomor surat'], ['ttd', 'Tanda tangan dan stempel'], ['terbit', 'Penerbitan']];
+/* Sertifikat (laboran): Penandatangan, Kanvas Desain Template, serta Penerbitan & Unduh Kosongan. */
+const TAB = [
+  ['penandatangan', 'Penandatangan'],
+  ['kanvas', 'Desain template'],
+  ['terbit', 'Penerbitan & Unduh'],
+];
 
 export default function Sertifikat() {
-  const [tab, setTab] = useState('nomor');
-  const [posisi, setPosisi] = useState(false);
-  useSubJudul(tab === 'nomor' ? '' : tab === 'terbit' ? 'Penerbitan' : posisi ? 'Tanda Tangan dan Stempel / Atur Posisi' : 'Tanda Tangan dan Stempel');
+  const [tab, setTab] = useState('penandatangan');
+  useSubJudul(tab === 'penandatangan' ? 'Penandatangan' : tab === 'kanvas' ? 'Desain Template' : 'Penerbitan & Unduh');
 
   return (
     <>
       <div className="tab-bar" role="tablist">
         {TAB.map(([k, label]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'aktif' : ''} onClick={() => { setTab(k); setPosisi(false); }}>{label}</button>
+          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'aktif' : ''} onClick={() => setTab(k)}>{label}</button>
         ))}
       </div>
-      {tab === 'nomor' ? <NomorSurat /> : tab === 'terbit' ? <Penerbitan /> : posisi ? <AturPosisiStempel onKembali={() => setPosisi(false)} /> : <TandaTanganStempel onAturPosisi={() => setPosisi(true)} />}
+      {tab === 'penandatangan' ? <Penandatangan /> : tab === 'kanvas' ? <KanvasTemplate /> : <Penerbitan />}
     </>
   );
 }

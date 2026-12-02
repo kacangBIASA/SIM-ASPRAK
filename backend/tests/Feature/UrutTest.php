@@ -71,10 +71,10 @@ class UrutTest extends TestCase
         $this->semuaKunci("/api/kelas-praktikum/{$kelas->id_kelas}", ['nim', 'nama']);
     }
 
-    public function test_nomor_surat(): void
+    public function test_penerbitan_sertifikat(): void
     {
         $this->asistenDenganKelas();
         $this->masukSebagai(Pengguna::factory()->admin()->create());
-        $this->semuaKunci('/api/sertifikat/nomor-surat', ['nim', 'nama', 'praktikum']);
+        $this->semuaKunci('/api/sertifikat/penerbitan', ['nim', 'nama', 'praktikum', 'prodi', 'penilaian', 'sertifikat']);
     }
 }

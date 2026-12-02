@@ -47,34 +47,19 @@ class SertifikatAlumniSeeder extends Seeder
                 }
                 Sertifikat::firstOrCreate(['id_penilaian' => $penilaian->id_penilaian], [
                     'id_laboran' => $laboran->id_pengguna,
-                    'nomor_surat' => $periode->nomor_surat,
+                    'nomor_surat' => null,
                     'tanggal_terbit' => $periode->tanggal_selesai->copy()->addDays(7)->toDateString(),
                 ]);
             }
         });
     }
 
-    /** Nomor surat, penandatangan, serta gambar tanda tangan dan stempel contoh agar PDF dapat dibuat. */
+    /** Penandatangan contoh agar sertifikat kosongan dapat dibuat. */
     private function siapkanPengesahan(Periode $periode): void
     {
-        $disk = Storage::disk(config('filesystems.upload_disk'));
         $konfig = config('services.sertifikat');
-        $periode->nomor_surat ??= sprintf('045/LAB-SI/%d', $periode->tanggal_selesai->year);
         $periode->nama_penandatangan ??= $konfig['nama'];
         $periode->nip_penandatangan ??= $konfig['nip'];
-        // Tanda tangan selalu gambar contoh buatan; stempel memakai stempel_contoh.png (di luar git) bila ada. Pengesahan unggahan laboran tidak ditimpa.
-        $sumber = [
-            'path_tanda_tangan' => ['', 'contoh-tanda-tangan', 'gambarTandaTangan'],
-            'path_stempel' => [base_path('../stempel_contoh.png'), 'contoh-stempel', 'gambarStempel'],
-        ];
-        foreach ($sumber as $kolom => [$berkas, $nama, $buat]) {
-            $punyaSendiri = $periode->{$kolom} && ! str_contains($periode->{$kolom}, '/contoh-') && $disk->exists($periode->{$kolom});
-            if ($punyaSendiri) {
-                continue;
-            }
-            $periode->{$kolom} = "pengesahan/{$periode->id_periode}/$nama.png";
-            $disk->put($periode->{$kolom}, is_file($berkas) ? app(PengesahanController::class)->tanpaLatar($berkas) : $this->{$buat}());
-        }
         $periode->save();
     }
 

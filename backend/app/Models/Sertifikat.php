@@ -11,7 +11,7 @@ class Sertifikat extends Model
     protected $table = 'sertifikat';
     protected $primaryKey = 'id_sertifikat';
 
-    protected $fillable = ['id_penilaian', 'id_laboran', 'nomor_surat', 'tanggal_terbit', 'berkas_sertifikat'];
+    protected $fillable = ['id_penilaian', 'id_laboran', 'nomor_surat', 'tanggal_terbit', 'berkas_sertifikat', 'berkas_final'];
 
     protected function casts(): array
     {

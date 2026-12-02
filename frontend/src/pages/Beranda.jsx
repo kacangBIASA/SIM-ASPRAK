@@ -36,8 +36,8 @@ const ISI = {
   },
   admin: {
     statistik: [['Asisten aktif', 'pengguna', 'asisten pada periode aktif'], ['Kelas praktikum', 'folder', 'kelas pada periode aktif'], ['Presensi bulan ini', 'tugas', `catatan · ${BULAN}`]],
-    sambutan: () => 'Pantau kehadiran asisten dan isi nomor surat sertifikat pada periode ini.',
-    aksi: ['/sertifikat', 'Isi nomor surat', 'sertifikat'],
+    sambutan: () => 'Pantau kehadiran asisten, desain template, dan unduh sertifikat pada periode ini.',
+    aksi: ['/sertifikat', 'Kelola sertifikat', 'sertifikat'],
     tabel: 'Kelas praktikum berjalan',
     deskripsi: 'Seluruh kelas praktikum pada periode aktif.',
     cari: 'Cari praktikum, kelas, prodi, atau dosen…',

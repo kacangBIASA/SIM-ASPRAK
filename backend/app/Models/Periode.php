@@ -16,11 +16,11 @@ class Periode extends Model
     protected $primaryKey = 'id_periode';
     public $timestamps = false;
 
-    protected $fillable = ['nama_periode', 'tanggal_mulai', 'tanggal_selesai', 'nomor_surat', 'path_tanda_tangan', 'path_stempel', 'nama_penandatangan', 'nip_penandatangan', 'stempel_x', 'stempel_y', 'stempel_ukuran', 'ttd_ukuran'];
+    protected $fillable = ['nama_periode', 'tanggal_mulai', 'tanggal_selesai', 'nomor_surat', 'path_tanda_tangan', 'path_stempel', 'nama_penandatangan', 'nip_penandatangan', 'stempel_x', 'stempel_y', 'stempel_ukuran', 'ttd_ukuran', 'template_sertifikat', 'path_latar_sertifikat', 'path_logo_sertifikat'];
 
     protected function casts(): array
     {
-        return ['tanggal_mulai' => 'date:Y-m-d', 'tanggal_selesai' => 'date:Y-m-d'];
+        return ['tanggal_mulai' => 'date:Y-m-d', 'tanggal_selesai' => 'date:Y-m-d', 'template_sertifikat' => 'array'];
     }
 
     public function periodeBap(): HasMany
