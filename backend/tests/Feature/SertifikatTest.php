@@ -296,6 +296,19 @@ class SertifikatTest extends TestCase
         $this->assertSame('%PDF-1.4 FINAL-SEKPIM-RESMI', $this->get($t->json('url'))->assertOk()->streamedContent());
     }
 
+    public function test_unggah_sertifikat_final_satuan_menolak_format_selain_pdf(): void
+    {
+        $this->laboran();
+        [$kelas, $asisten] = $this->penilaian();
+        $png = UploadedFile::fake()->createWithContent('bukan_pdf.png', "\x89PNG\r\n\x1a\n");
+
+        $this->post("/api/sertifikat/final/{$kelas->id_kelas}/{$asisten->id_pengguna}", [
+            'berkas' => $png,
+        ], ['Accept' => 'application/json'])->assertUnprocessable();
+
+        $this->assertSame(0, Sertifikat::count());
+    }
+
     public function test_unggah_massal_zip_dan_multi_file_terdistribusi_otomatis_berdasarkan_nim(): void
     {
         $this->laboran();
@@ -305,18 +318,19 @@ class SertifikatTest extends TestCase
         $p2 = Penilaian::create(['id_kelas' => $kelas->id_kelas, 'id_asisten' => $a2->id_pengguna, 'status' => Penilaian::TERKIRIM]);
         $p2->komponen()->sync(KomponenPenilaian::pluck('id_komponen')->mapWithKeys(fn ($id) => [$id => ['nilai' => 88]])->all());
 
-        // Buat ZIP berisi 2 sertifikat final sesuai NIM + 1 file asing yang tidak cocok
+        // Buat ZIP berisi 2 sertifikat PDF final sesuai NIM + 1 file non-PDF (diabaikan) + 1 PDF asing tidak cocok
         $tmpZip = tempnam(sys_get_temp_dir(), 'final_zip_').'.zip';
         $zip = new ZipArchive;
         $zip->open($tmpZip, ZipArchive::CREATE | ZipArchive::OVERWRITE);
         $zip->addFromString("Sertifikat_{$a1->nomor_induk}_{$kelas->praktikum->kode_praktikum}.pdf", '%PDF-FINAL-A1');
-        $zip->addFromString("{$a2->nomor_induk}.png", "\x89PNG-FINAL-A2");
+        $zip->addFromString("{$a2->nomor_induk}.pdf", '%PDF-FINAL-A2');
+        $zip->addFromString("{$a2->nomor_induk}.png", "\x89PNG-IGNORED");
         $zip->addFromString('dokumen_tidak_dikenal.pdf', '%PDF-UNKNOWN');
         $zip->close();
 
         $uploadZip = new UploadedFile($tmpZip, 'sekpim_final.zip', 'application/zip', null, true);
 
-        $res = $this->post('/api/sertifikat/final-massal', [
+        $this->post('/api/sertifikat/final-massal', [
             'berkas' => [$uploadZip],
         ], ['Accept' => 'application/json'])
             ->assertOk()
@@ -326,12 +340,12 @@ class SertifikatTest extends TestCase
 
         $this->assertSame(2, Sertifikat::whereNotNull('berkas_final')->count());
 
-        // Verifikasi asisten ke-2 menerima file PNG finalnya
+        // Verifikasi asisten ke-2 menerima file PDF finalnya
         $s2 = Sertifikat::firstWhere('id_penilaian', $p2->id_penilaian);
         $this->masukSebagai($a2);
         $t2 = $this->getJson("/api/sertifikat-saya/{$s2->id_sertifikat}/tautan")->assertOk();
-        $this->assertStringContainsString('_Final.png', $t2->json('nama_berkas'));
-        $this->assertSame("\x89PNG-FINAL-A2", $this->get($t2->json('url'))->assertOk()->streamedContent());
+        $this->assertStringContainsString('_Final.pdf', $t2->json('nama_berkas'));
+        $this->assertSame('%PDF-FINAL-A2', $this->get($t2->json('url'))->assertOk()->streamedContent());
     }
 
     public function test_unggah_massal_satu_pdf_multi_halaman_otomatis_dipecah_dan_didistribusikan(): void

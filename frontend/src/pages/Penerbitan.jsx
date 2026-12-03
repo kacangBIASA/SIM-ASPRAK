@@ -20,9 +20,9 @@ const SYARAT = [
   ['penandatangan', 'Nama & NIP penandatangan terisi (opsional)'],
 ];
 const FORMAT_UNDUH = [
+  ['pdf', 'PDF (.pdf)'],
   ['pptx', 'PPT (.pptx) — Editable'],
   ['docx', 'Word (.docx) — Editable'],
-  ['pdf', 'PDF (.pdf)'],
   ['png', 'PNG (.png)'],
   ['jpg', 'JPG (.jpg)'],
   ['jpeg', 'JPEG (.jpeg)'],
@@ -35,7 +35,7 @@ export default function Penerbitan() {
   const [filterUnduh, setFilterUnduh] = useState('');
   const [ddTerbuka, setDdTerbuka] = useState(false);
   const [ddSub, setDdSub] = useState('');
-  const [formatSemua, setFormatSemua] = useState('pptx');
+  const [formatSemua, setFormatSemua] = useState('pdf');
   const ddRef = useRef(null);
 
   useEffect(() => {
@@ -67,7 +67,7 @@ export default function Penerbitan() {
 
   async function unduhSatu(b) {
     const kunci = `${b.id_kelas}-${b.id_asisten}`;
-    const fmt = formatBaris[kunci] ?? 'pptx';
+    const fmt = formatBaris[kunci] ?? 'pdf';
     setProses(`unduh-${kunci}`);
     setPesan({ jenis: '', teks: '' });
     try {
@@ -212,18 +212,18 @@ export default function Penerbitan() {
           <div className="kepala-kartu" style={{ marginBottom: 0 }}>
             <div>
               <h2>Unggah &amp; distribusi sertifikat final</h2>
-              <p className="redup kecil">Unggah sertifikat resmi dari Sekpim (1 PDF multi-halaman, banyak berkas sekaligus, atau arsip <code>.zip</code>) untuk distribusi otomatis ke akun asisten.</p>
+              <p className="redup kecil">Unggah sertifikat resmi berformat PDF dari Sekpim (1 PDF multi-halaman, banyak berkas PDF sekaligus, atau arsip <code>.zip</code> berisi PDF) untuk distribusi otomatis ke akun asisten.</p>
             </div>
           </div>
-          <input ref={inputMassal} type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.pptx,.docx,.zip" hidden
+          <input ref={inputMassal} type="file" multiple accept=".pdf,.zip" hidden
             onChange={(e) => { unggahMassal(e.target.files); e.target.value = ''; }} />
-          <input ref={inputSatuan} type="file" accept=".pdf,.png,.jpg,.jpeg,.pptx,.docx" hidden
+          <input ref={inputSatuan} type="file" accept=".pdf" hidden
             onChange={(e) => { unggahSatuan(e.target.files?.[0]); e.target.value = ''; }} />
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
             <button type="button" className="tombol tombol-utama" disabled={!syarat?.penilaian_terkirim || proses !== ''} onClick={() => inputMassal.current.click()}>
               <Ikon nama="unggah" />{proses === 'massal' ? 'Mendistribusikan…' : 'Unggah & distribusikan massal'}
             </button>
-            <span className="redup kecil">PDF, PNG, JPG, PPTX, DOCX, atau ZIP</span>
+            <span className="redup kecil">Khusus PDF atau ZIP (berisi PDF)</span>
           </div>
         </section>
       </div>
@@ -341,7 +341,7 @@ export default function Penerbitan() {
               {data?.baris.length === 0 && <tr><td colSpan={8} className="redup">Tidak ada asisten yang cocok pada periode ini.</td></tr>}
               {data?.baris.map((b, i) => {
                 const kunci = `${b.id_kelas}-${b.id_asisten}`;
-                const fmt = formatBaris[kunci] ?? 'pptx';
+                const fmt = formatBaris[kunci] ?? 'pdf';
                 return (
                   <tr key={kunci}>
                     <td className="redup">{data.halaman.dari + i}</td>

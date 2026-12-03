@@ -113,21 +113,20 @@ class SertifikatController extends Controller
         abort_unless($penilaian?->status === Penilaian::TERKIRIM, 422, 'Penilaian asisten belum terkirim.');
 
         $request->validate([
-            'berkas' => ['required', 'file', 'mimes:pdf,png,jpg,jpeg,pptx,docx', 'max:10240'],
+            'berkas' => ['required', 'file', 'mimes:pdf', 'max:10240'],
         ], [
             'berkas.required' => 'Pilih berkas sertifikat final.',
-            'berkas.mimes' => 'Format berkas harus PDF, PNG, JPG, JPEG, PPTX, atau DOCX.',
+            'berkas.mimes' => 'Format berkas sertifikat final harus PDF.',
             'berkas.max' => 'Ukuran berkas maksimal 10 MB.',
         ]);
 
         $file = $request->file('berkas');
-        $ext = strtolower($file->getClientOriginalExtension() ?: 'pdf');
-        $sertifikat = $this->simpanBerkasFinal($penilaian, $periode, $request->user()->id_pengguna, file_get_contents($file->getRealPath()), $ext);
+        $sertifikat = $this->simpanBerkasFinal($penilaian, $periode, $request->user()->id_pengguna, file_get_contents($file->getRealPath()), 'pdf');
 
         return response()->json([
             'message' => "Sertifikat final {$asisten->nama} berhasil diunggah dan didistribusikan.",
             'id_sertifikat' => $sertifikat->id_sertifikat,
-            'format_final' => strtoupper($ext),
+            'format_final' => 'PDF',
         ]);
     }
 
@@ -147,7 +146,7 @@ class SertifikatController extends Controller
 
         foreach ($daftarUnggah as $f) {
             $ext = strtolower($f->getClientOriginalExtension() ?: '');
-            abort_unless(in_array($ext, [...SertifikatGenerator::FORMAT_DIDUKUNG, 'zip'], true), 422, "Format {$f->getClientOriginalName()} tidak didukung.");
+            abort_unless(in_array($ext, ['pdf', 'zip'], true), 422, "Format {$f->getClientOriginalName()} tidak didukung. Unggah berkas PDF atau arsip ZIP berisi PDF.");
             abort_if($f->getSize() > 50 * 1024 * 1024, 422, "Ukuran {$f->getClientOriginalName()} melebihi 50 MB.");
         }
 
@@ -157,7 +156,7 @@ class SertifikatController extends Controller
             ->get();
 
         $entri = $this->ekstrakBerkasMasuk($daftarUnggah);
-        abort_if(empty($entri), 422, 'Tidak ada berkas sertifikat yang valid di dalam unggahan.');
+        abort_if(empty($entri), 422, 'Tidak ada berkas PDF yang valid di dalam unggahan.');
 
         $berhasil = [];
         $gagal = [];
@@ -401,7 +400,7 @@ class SertifikatController extends Controller
         $pakaiFinal = $this->punyaBerkasFinal($sertifikat);
         $format = $pakaiFinal
             ? strtolower(pathinfo($sertifikat->berkas_final, PATHINFO_EXTENSION))
-            : $this->validasiFormat(request('format', 'pdf'));
+            : 'pdf';
 
         return response()->json([
             'url' => URL::temporarySignedRoute('sertifikat.berkas', now()->addMinutes(5), [
@@ -454,7 +453,7 @@ class SertifikatController extends Controller
                         continue;
                     }
                     $entryExt = strtolower(pathinfo($entryName, PATHINFO_EXTENSION));
-                    if (! in_array($entryExt, SertifikatGenerator::FORMAT_DIDUKUNG, true)) {
+                    if ($entryExt !== 'pdf') {
                         continue;
                     }
                     $isi = $zip->getFromIndex($i);
