@@ -26,16 +26,20 @@ class TemplateSertifikatController extends Controller
         $data = $request->validate([
             'nama_penandatangan' => ['required', 'string', 'max:100'],
             'nip_penandatangan' => ['required', 'string', 'max:30'],
+            'nomor_surat' => ['required', 'string', 'max:100'],
         ], [
             'nama_penandatangan.required' => 'Nama penandatangan wajib diisi.',
             'nama_penandatangan.max' => 'Nama penandatangan maksimal 100 karakter.',
             'nip_penandatangan.required' => 'NIP penandatangan wajib diisi.',
             'nip_penandatangan.max' => 'NIP penandatangan maksimal 30 karakter.',
+            'nomor_surat.required' => 'Nomor surat wajib diisi.',
+            'nomor_surat.max' => 'Nomor surat maksimal 100 karakter.',
         ]);
 
         $periode->update([
             'nama_penandatangan' => trim($data['nama_penandatangan']),
             'nip_penandatangan' => trim($data['nip_penandatangan']),
+            'nomor_surat' => filled($data['nomor_surat'] ?? null) ? trim($data['nomor_surat']) : null,
         ]);
 
         $t = now();
@@ -133,6 +137,7 @@ class TemplateSertifikatController extends Controller
             'periode_opsi' => Periode::opsi(false),
             'nama_penandatangan' => $periode->nama_penandatangan,
             'nip_penandatangan' => $periode->nip_penandatangan,
+            'nomor_surat' => $periode->nomor_surat,
         ];
     }
 
@@ -162,6 +167,7 @@ class TemplateSertifikatController extends Controller
                 'tanggal' => now()->day.' '.Periode::BULAN[now()->month - 1].' '.now()->year,
                 'nama_penandatangan' => $periode->nama_penandatangan ?: 'Nama Penandatangan',
                 'nip_penandatangan' => $periode->nip_penandatangan ?: '12345678',
+                'nomor_surat' => $periode->nomor_surat ?: 'Nomor Surat',
                 'kode' => 'D0001LABTUS0012026',
             ],
         ];

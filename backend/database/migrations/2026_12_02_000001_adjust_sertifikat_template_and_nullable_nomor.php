@@ -14,7 +14,7 @@ return new class extends Migration
         });
 
         Schema::table('sertifikat', function (Blueprint $table) {
-            $table->string('nomor_surat', 50)->nullable()->change();
+            $table->string('nomor_surat', 100)->nullable()->change();
         });
     }
 

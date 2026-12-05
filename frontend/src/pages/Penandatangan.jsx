@@ -6,7 +6,7 @@ import { FormSkel } from '../components/Skeleton';
 
 /* Pengaturan nama & NIP penandatangan per periode (nomor surat, TTD, dan stempel dikosongkan untuk Sekpim). */
 export default function Penandatangan() {
-  const [penandatangan, setPenandatangan] = useState({ nama_penandatangan: '', nip_penandatangan: '' });
+  const [penandatangan, setPenandatangan] = useState({ nama_penandatangan: '', nip_penandatangan: '', nomor_surat: '' });
   const [error, setError] = useState({});
   const [pesan, setPesan] = useState({ jenis: '', teks: '' });
   const [proses, setProses] = useState(false);
@@ -20,6 +20,7 @@ export default function Penandatangan() {
     setPenandatangan({
       nama_penandatangan: data.nama_penandatangan ?? '',
       nip_penandatangan: data.nip_penandatangan ?? '',
+      nomor_surat: data.nomor_surat ?? '',
     });
   }, [data]);
 
@@ -63,6 +64,20 @@ export default function Penandatangan() {
           {data?.nama_penandatangan && data?.nip_penandatangan && <span className="lencana lencana-hijau">Tersimpan</span>}
         </div>
 
+        <fieldset className="bagian-form">
+          <legend>Nomor surat</legend>
+          <label className="bidang">
+            <span>Nomor surat</span>
+            <input
+              value={penandatangan.nomor_surat}
+              maxLength={50}
+              placeholder="Contoh: 641/AKD09/TUKS/2026"
+              onChange={(e) => setPenandatangan((p) => ({ ...p, nomor_surat: e.target.value }))}
+              aria-invalid={Boolean(error.nomor_surat)}
+            />
+            {error.nomor_surat ? <small className="error">{error.nomor_surat}</small> : <small className="petunjuk">Isi jika nomor surat sudah diperoleh dari Sekpim; kosongkan bila nomor surat diisi langsung oleh Sekpim.</small>}
+          </label>
+        </fieldset>
         <fieldset className="bagian-form">
           <legend>Penandatangan</legend>
           <div className="baris-penandatangan">

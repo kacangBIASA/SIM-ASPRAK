@@ -13,7 +13,7 @@ return new class extends Migration
             $table->id('id_sertifikat');
             $table->foreignId('id_penilaian')->unique()->constrained('penilaian', 'id_penilaian')->cascadeOnDelete();
             $table->foreignId('id_laboran')->constrained('pengguna', 'id_pengguna');
-            $table->string('nomor_surat', 50); // salinan saat terbit, agar sertifikat lama tidak berubah bila nomor periode diganti
+            $table->string('nomor_surat', 100); // salinan saat terbit, agar sertifikat lama tidak berubah bila nomor periode diganti
             $table->date('tanggal_terbit');
             $table->string('berkas_sertifikat', 255)->nullable(); // PDF yang dihasilkan saat terbit
             $table->timestamps();

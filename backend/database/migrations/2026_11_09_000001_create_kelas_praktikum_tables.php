@@ -17,7 +17,7 @@ return new class extends Migration
             $table->string('nama_periode', 50)->unique();
             $table->date('tanggal_mulai');
             $table->date('tanggal_selesai');
-            $table->string('nomor_surat', 50)->nullable()->unique(); // US11: satu nomor surat sertifikat per periode
+            $table->string('nomor_surat', 100)->nullable()->unique(); // US11: satu nomor surat sertifikat per periode
             $table->string('path_tanda_tangan', 255)->nullable(); // US10: tanda tangan digital direktur
             $table->string('nama_penandatangan', 100)->nullable();
             $table->string('nip_penandatangan', 30)->nullable();

@@ -24,7 +24,7 @@ class SertifikatGenerator
         return [
             ['id' => 'logo', 'label' => 'Logo Telkom & Yayasan', 'type' => 'image', 'x' => 68.0, 'y' => 58.0, 'w' => 168.0, 'h' => 54.0, 'visible' => true],
             ['id' => 'judul', 'label' => 'Judul (SERTIFIKAT)', 'type' => 'text', 'text' => 'SERTIFIKAT', 'x' => 120.0, 'y' => 118.0, 'w' => 601.89, 'h' => 42.0, 'fontSize' => 33.0, 'fontFamily' => 'Archivo Black', 'color' => '#c8102e', 'align' => 'center', 'bold' => false, 'visible' => true],
-            ['id' => 'nomor_surat', 'label' => 'Nomor Surat (Kosongan)', 'type' => 'text', 'text' => 'NO: ', 'x' => 120.0, 'y' => 165.0, 'w' => 601.89, 'h' => 22.0, 'fontSize' => 14.0, 'fontFamily' => 'Open Sans', 'color' => '#1f2430', 'align' => 'center', 'bold' => false, 'visible' => true],
+            ['id' => 'nomor_surat', 'label' => 'Nomor Surat', 'type' => 'text', 'text' => 'NO: {nomor_surat}', 'x' => 120.0, 'y' => 165.0, 'w' => 601.89, 'h' => 22.0, 'fontSize' => 14.0, 'fontFamily' => 'Open Sans', 'color' => '#1f2430', 'align' => 'center', 'bold' => false, 'visible' => true],
             ['id' => 'diberikan_kepada', 'label' => 'Label Diberikan Kepada', 'type' => 'text', 'text' => 'Diberikan Kepada:', 'x' => 120.0, 'y' => 190.0, 'w' => 601.89, 'h' => 18.0, 'fontSize' => 12.0, 'fontFamily' => 'Open Sans', 'color' => '#1f2430', 'align' => 'center', 'bold' => false, 'visible' => true],
             ['id' => 'nama', 'label' => 'Nama Asisten', 'type' => 'text', 'text' => '{nama}', 'x' => 120.0, 'y' => 210.0, 'w' => 601.89, 'h' => 44.0, 'fontSize' => 34.0, 'fontFamily' => 'Great Vibes', 'color' => '#1f2430', 'align' => 'center', 'bold' => false, 'visible' => true],
             ['id' => 'garis_nama', 'label' => 'Garis Bawah Nama', 'type' => 'line', 'x' => 230.0, 'y' => 260.0, 'w' => 382.0, 'h' => 1.5, 'color' => '#8b0000', 'visible' => true],
@@ -102,6 +102,7 @@ class SertifikatGenerator
             'tanggal' => $t->day.' '.Periode::BULAN[$t->month - 1].' '.$t->year,
             'nama_penandatangan' => $periode->nama_penandatangan ?: $konfig['nama'],
             'nip_penandatangan' => $periode->nip_penandatangan ?: $konfig['nip'],
+            'nomor_surat' => $periode->nomor_surat ?? '',
             'kode' => sprintf('D%04dLABTUS%03d%d', $idUrut, $idUrut % 1000, $t->year),
         ];
     }
@@ -141,7 +142,7 @@ class SertifikatGenerator
     public function isiVariabel(string $teks, array $data): string
     {
         $ganti = [];
-        foreach (['nama', 'praktikum', 'prodi', 'periode', 'nilai', 'predikat', 'kota', 'tanggal', 'nama_penandatangan', 'nip_penandatangan', 'kode'] as $k) {
+        foreach (['nama', 'praktikum', 'prodi', 'periode', 'nilai', 'predikat', 'kota', 'tanggal', 'nama_penandatangan', 'nip_penandatangan', 'nomor_surat', 'kode'] as $k) {
             $ganti['{'.$k.'}'] = $data[$k] ?? '';
         }
 

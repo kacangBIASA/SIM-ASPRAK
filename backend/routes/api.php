@@ -82,7 +82,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // US12 Menerbitkan, mengunduh kosongan, & mengunggah sertifikat final (distribusi ke asisten)
         Route::get('/sertifikat/penerbitan', [SertifikatController::class, 'index']);
-        Route::post('/sertifikat/terbitkan/{kelas}/{asisten}', [SertifikatController::class, 'terbitkan']);
+        // Route::post('/sertifikat/terbitkan/{kelas}/{asisten}', [SertifikatController::class, 'terbitkan']);
         Route::post('/sertifikat/final/{kelas}/{asisten}', [SertifikatController::class, 'unggahFinal']);
         Route::post('/sertifikat/final-massal', [SertifikatController::class, 'unggahFinalMassal']);
         Route::get('/sertifikat/unduh-semua-tautan', [SertifikatController::class, 'unduhSemuaTautan']);

@@ -98,11 +98,6 @@ class SertifikatController extends Controller
         ]);
     }
 
-    /** Sertifikat tidak boleh diterbitkan dalam keadaan kosongan; penerbitan dilakukan saat mengunggah berkas final dari Sekpim. */
-    public function terbitkan(Request $request, KelasPraktikum $kelas, Pengguna $asisten): JsonResponse
-    {
-        abort(422, 'Sertifikat tidak dapat diterbitkan dalam keadaan kosongan. Unggah berkas sertifikat final dari Sekpim untuk menerbitkan.');
-    }
 
     /** Mengunggah sertifikat final (sudah bernomor surat, TTD, dan stempel dari Sekpim) untuk satu asisten; otomatis menerbitkan jika belum terbit. */
     public function unggahFinal(Request $request, KelasPraktikum $kelas, Pengguna $asisten): JsonResponse
