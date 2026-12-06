@@ -70,7 +70,7 @@ export default function Penandatangan() {
             <span>Nomor surat</span>
             <input
               value={penandatangan.nomor_surat}
-              maxLength={50}
+              maxLength={100}
               placeholder="Contoh: 641/AKD09/TUKS/2026"
               onChange={(e) => setPenandatangan((p) => ({ ...p, nomor_surat: e.target.value }))}
               aria-invalid={Boolean(error.nomor_surat)}

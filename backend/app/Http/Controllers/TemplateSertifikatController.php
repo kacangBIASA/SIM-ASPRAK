@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 /** Pengaturan penandatangan dan kanvas desain template sertifikat kosongan per periode. */
 class TemplateSertifikatController extends Controller
@@ -26,14 +27,14 @@ class TemplateSertifikatController extends Controller
         $data = $request->validate([
             'nama_penandatangan' => ['required', 'string', 'max:100'],
             'nip_penandatangan' => ['required', 'string', 'max:30'],
-            'nomor_surat' => ['required', 'string', 'max:100'],
+            'nomor_surat' => ['nullable', 'string', 'max:100', Rule::unique('periode', 'nomor_surat')->ignore($periode->id_periode, 'id_periode')],
         ], [
             'nama_penandatangan.required' => 'Nama penandatangan wajib diisi.',
             'nama_penandatangan.max' => 'Nama penandatangan maksimal 100 karakter.',
             'nip_penandatangan.required' => 'NIP penandatangan wajib diisi.',
             'nip_penandatangan.max' => 'NIP penandatangan maksimal 30 karakter.',
-            'nomor_surat.required' => 'Nomor surat wajib diisi.',
             'nomor_surat.max' => 'Nomor surat maksimal 100 karakter.',
+            'nomor_surat.unique' => 'Nomor surat sudah digunakan pada periode lain.',
         ]);
 
         $periode->update([
@@ -167,7 +168,7 @@ class TemplateSertifikatController extends Controller
                 'tanggal' => now()->day.' '.Periode::BULAN[now()->month - 1].' '.now()->year,
                 'nama_penandatangan' => $periode->nama_penandatangan ?: 'Nama Penandatangan',
                 'nip_penandatangan' => $periode->nip_penandatangan ?: '12345678',
-                'nomor_surat' => $periode->nomor_surat ?: 'Nomor Surat',
+                'nomor_surat' => $periode->nomor_surat ?? '',
                 'kode' => 'D0001LABTUS0012026',
             ],
         ];

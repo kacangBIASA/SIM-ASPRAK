@@ -58,7 +58,9 @@ class SertifikatGenerator
                 }
             }
             if (isset($kustom['text']) && is_string($kustom['text'])) {
-                $el['text'] = $kustom['text'];
+                $el['text'] = ($el['id'] === 'nomor_surat' && trim($kustom['text']) === 'NO:')
+                    ? 'NO: {nomor_surat}'
+                    : $kustom['text'];
             }
             if (isset($kustom['fontFamily']) && in_array($kustom['fontFamily'], ['Archivo Black', 'Great Vibes', 'Open Sans'], true)) {
                 $el['fontFamily'] = $kustom['fontFamily'];
